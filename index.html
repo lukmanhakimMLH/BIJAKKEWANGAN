@@ -211,7 +211,10 @@ const PAYLATER = {
 const PAYMETHOD = ['Tunai','Debit / FPX','eWallet','Kad kredit','PayLater'];
 
 var firstRun=false;
+// ?nama=... (dibuka dari Financial Apps): satu profil sahaja atas nama peserta, tiada data contoh
+const NAMA = (new URLSearchParams(location.search).get('nama')||'').trim().slice(0,80);
 let S = load();
+sediaProfil();
 let cur = ym(new Date());
 let tab = 'home';
 
@@ -219,7 +222,17 @@ function blankProfile(){return {incomes:[],expenses:[],debts:[],budgets:{},paid:
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY)); if(s&&s.profiles) return s;}catch(e){}
   firstRun=true;
-  return {active:'Suami',theme:'auto',demo:true,profiles:{'Suami':blankProfile(),'Isteri':blankProfile()}};
+  const n=NAMA||'Saya';
+  return {active:n,theme:'auto',demo:false,profiles:{[n]:blankProfile()}};
+}
+const kosong = p => !p || JSON.stringify(p)===JSON.stringify(blankProfile());
+function sediaProfil(){
+  // data contoh lama (Suami/Isteri) → buang, mula kosong
+  if(S.demo){ const n=NAMA||'Saya'; S={active:n,theme:S.theme||'auto',demo:false,profiles:{[n]:blankProfile()}}; save(); return; }
+  if(!NAMA) return;
+  ['Suami','Isteri'].forEach(k=>{ if(k!==NAMA && S.profiles[k] && kosong(S.profiles[k])) delete S.profiles[k]; });
+  if(!S.profiles[NAMA]) S.profiles[NAMA]=blankProfile();
+  S.active=NAMA; save();
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Gagal simpan (storan penuh?)');}}
 const P = () => S.profiles[S.active];
@@ -285,6 +298,8 @@ function render(){
   document.getElementById('monthLbl').textContent=mLabel(cur);
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   const ps=document.getElementById('profileSel');
+  ps.hidden = !!NAMA || Object.keys(S.profiles).length<2;
+  if(NAMA) document.querySelector('.brandtxt small').textContent=NAMA;
   ps.innerHTML=Object.keys(S.profiles).map(n=>`<option ${n===S.active?'selected':''}>${esc(n)}</option>`).join('');
   document.getElementById('fab').style.display = ['income','expense','debt'].includes(tab)?'block':'none';
   const v=document.getElementById('view');
@@ -416,15 +431,15 @@ function viewSettings(){
   <p class="sub">Data disimpan dalam peranti ini sahaja. Buat sandaran (backup) selalu.</p>
   <div class="card">
     <div class="lbl">Profil</div>
+    ${NAMA?`<div class="list"><div class="item"><div class="dot">👤</div><div class="main"><b>${esc(NAMA)}</b></div></div></div>`:`
     <div class="list">${Object.keys(S.profiles).map(n=>`<div class="item"><div class="dot">👤</div><div class="main"><b>${esc(n)}</b></div>${Object.keys(S.profiles).length>1?`<button class="x" data-del-prof="${esc(n)}" aria-label="Padam">🗑</button>`:''}</div>`).join('')}</div>
-    <button class="btn ghost block" id="addProf">＋ Tambah profil</button>
+    <button class="btn ghost block" id="addProf">＋ Tambah profil</button>`}
   </div>
   <div class="card" style="margin-top:12px">
     <div class="lbl">Sandaran data</div>
     <button class="btn block" id="exportBtn">⬇ Backup data</button>
     <button class="btn ghost block" id="pasteBtn">⬆ Pulihkan (tampal teks backup)</button>
     <label class="btn ghost block" style="display:block;text-align:center">📄 Pulihkan dari fail<input type="file" id="importFile" accept="application/json,.json" hidden></label>
-    <button class="btn ghost block" id="demoBtn">Isi contoh data</button>
     <button class="btn ghost block" id="resetBtn" style="color:var(--danger)">Padam semua data profil ini</button>
   </div>`;
 }
@@ -622,7 +637,7 @@ function demo(){
   p.budgets={makan:1000,utiliti:300,transport:500,telefon:250,belanja:300,hiburan:150};
 }
 
-if(firstRun){demo();} applyTheme(); render();
+applyTheme(); render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
